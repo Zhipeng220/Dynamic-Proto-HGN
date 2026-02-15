@@ -1,0 +1,106 @@
+# =============================================================================
+# Motion Stream (JM) v8.5 Configuration
+# Strategy: Velocity Data + Strong Augmentation + SGD Optimizer
+# =============================================================================
+
+work_dir: ./work_dir/SHREC/motion_sgd_v1
+
+# -----------------------------------------------------------------------------
+# Data Feeder
+# -----------------------------------------------------------------------------
+train_feeder: feeder.feeder_shrec.Feeder
+test_feeder: feeder.feeder_shrec.Feeder
+
+train_feeder_args:
+  data_path: /Users/gzp/Desktop/exp/DATA/SHREC2017_data/train_data.npy
+  label_path: /Users/gzp/Desktop/exp/DATA/SHREC2017_data/train_label.pkl
+  split: train
+  bone: False            # [关闭]
+  vel: True              # [核心开启] 开启 Motion/Velocity 流
+  window_size: 180
+  normalization: False
+  random_choose: False
+  random_move: False
+  random_shift: False
+  random_rot: False
+  shear_amplitude: 0.5
+  temperal_padding_ratio: 6
+  repeat: 5
+  debug: False
+  use_mmap: True
+
+test_feeder_args:
+  data_path: /Users/gzp/Desktop/exp/DATA/SHREC2017_data/val_data.npy
+  label_path: /Users/gzp/Desktop/exp/DATA/SHREC2017_data/val_label.pkl
+  split: test
+  bone: False
+  vel: True              # [开启]
+  window_size: 180
+  normalization: False
+  debug: False
+  use_mmap: True
+
+# -----------------------------------------------------------------------------
+# Model Configuration (v8 Architecture)
+# -----------------------------------------------------------------------------
+model: net.dsa_hgn.Model
+model_args:
+  in_channels: 3
+  num_class: 14
+  num_point: 22
+  num_person: 1
+  graph: graph.shrec.Graph
+  graph_args:
+    labeling_mode: 'spatial'
+  base_channels: 64
+  num_stages: 10
+  adaptive: True
+  num_hyperedges: 16
+  use_virtual_conn: True
+
+  # [核心架构] 保持与 Bone 流一致的抗噪配置
+  use_physical: True
+  ratio: 2
+  drop_prob: 0.2
+  drop_out: 0.0
+
+# -----------------------------------------------------------------------------
+# Optimization (SGD)
+# -----------------------------------------------------------------------------
+phase: train
+device: [0]
+batch_size: 32
+test_batch_size: 32
+num_worker: 4
+use_gpu: True
+
+# [使用 SGD 应对高噪声]
+optimizer: SGD
+base_lr: 0.1            # SGD 标准
+weight_decay: 0.0005
+nesterov: True
+
+# [长周期训练]
+num_epoch: 120
+step: [60, 90, 110]
+warm_up_epoch: 5
+
+loss: torch.nn.CrossEntropyLoss
+
+# -----------------------------------------------------------------------------
+# Logging
+# -----------------------------------------------------------------------------
+teacher_weights: null
+lambda_kd: 0.0
+
+save_log: True
+print_log: True
+pavi_log: False
+log_interval: 100
+save_interval: 1
+eval_interval: 1
+save_result: True
+show_topk: [1, 5]
+start_epoch: 0
+debug: False
+stream: joint_motion

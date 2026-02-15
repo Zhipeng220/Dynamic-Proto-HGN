@@ -1,0 +1,117 @@
+# =============================================================================
+# Bone Stream v8.6: The Ultimate Hybrid with Knowledge Distillation
+# Architecture: v8 (Phys+Sem+Ratio2)
+# Data: Strong Augmentation (Random Rot + Shift)
+# Optimizer: SGD (For better generalization on noisy data)
+# KD: Guided by SOTA Joint Stream (96.31%)
+# =============================================================================
+
+work_dir: ./work_dir/SHREC/bone_sgd_v2_kd
+
+# -----------------------------------------------------------------------------
+# Data Feeder Configuration
+# -----------------------------------------------------------------------------
+train_feeder: feeder.feeder_shrec.Feeder
+test_feeder: feeder.feeder_shrec.Feeder
+
+train_feeder_args:
+  data_path: /Users/gzp/Desktop/exp/DATA/SHREC2017_data/train_data.npy
+  label_path: /Users/gzp/Desktop/exp/DATA/SHREC2017_data/train_label.pkl
+  split: train
+  bone: True             # [核心] 开启 Bone 流
+  vel: False
+  window_size: 180
+  normalization: True    # 必须开启
+
+  # [数据增强] 保持强力增强，KD 机制会帮助抵御增强带来的噪声
+  random_choose: True
+  random_move: False
+  random_shift: True
+  random_rot: True       # 开启旋转增强
+  shear_amplitude: 0.5
+  temperal_padding_ratio: 6
+  repeat: 5
+  debug: False
+  use_mmap: True
+
+test_feeder_args:
+  data_path: /Users/gzp/Desktop/exp/DATA/SHREC2017_data/val_data.npy
+  label_path: /Users/gzp/Desktop/exp/DATA/SHREC2017_data/val_label.pkl
+  split: test
+  bone: True
+  vel: False
+  window_size: 180
+  normalization: True
+  debug: False
+  use_mmap: True
+
+# -----------------------------------------------------------------------------
+# Model Configuration (v8 Architecture)
+# -----------------------------------------------------------------------------
+model: net.dsa_hgn.Model
+model_args:
+  in_channels: 3
+  num_class: 14
+  num_point: 22
+  num_person: 1
+
+  graph: graph.shrec.Graph
+  graph_args:
+    labeling_mode: 'spatial'
+
+  base_channels: 64
+  num_stages: 10
+  adaptive: True
+  num_hyperedges: 16
+  use_virtual_conn: True
+
+  # [保持 v8 优势]
+  use_physical: True     # 物理先验（抗噪）
+  ratio: 2               # 瓶颈架构（泛化）
+  drop_prob: 0.2         # 保持 DropGraph
+  drop_out: 0.0
+
+# -----------------------------------------------------------------------------
+# Optimization Parameters (SGD)
+# -----------------------------------------------------------------------------
+phase: train
+device: [0]
+batch_size: 32
+test_batch_size: 32
+num_worker: 4
+use_gpu: True
+
+optimizer: SGD
+base_lr: 0.1            # SGD 标准学习率
+weight_decay: 0.0005    # SGD 标准衰减
+nesterov: True
+
+num_epoch: 120
+step: [60, 90, 110]
+warm_up_epoch: 5
+
+loss: torch.nn.CrossEntropyLoss
+
+# -----------------------------------------------------------------------------
+# Knowledge Distillation (KD)
+# -----------------------------------------------------------------------------
+# [重点修改 1] 指向您跑出的 96.31% 的最强 Joint 流权重
+teacher_weights: ./work_dir/SHREC/joint_muon_v3/best_model.pt
+
+# [重点修改 2] 开启蒸馏，损失权重比例通常设为 0.3 (Loss = CE + 0.3 * KD)
+lambda_kd: 0.3
+
+# -----------------------------------------------------------------------------
+# Logging
+# -----------------------------------------------------------------------------
+save_log: True
+print_log: True
+pavi_log: False
+log_interval: 100
+save_interval: 1
+eval_interval: 1
+save_result: True
+show_topk: [1, 5]
+start_epoch: 0
+debug: False
+stream: bone

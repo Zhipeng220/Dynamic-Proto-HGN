@@ -1,0 +1,115 @@
+# =============================================================================
+# Bone Stream v8.5: The Hybrid
+# Architecture: v8 (Phys+Sem+Ratio2)
+# Data: Strong Augmentation (Random Rot)
+# Optimizer: SGD (For better generalization on noisy data)
+# =============================================================================
+
+work_dir: ./work_dir/SHREC/bone_sgd_v1
+
+# -----------------------------------------------------------------------------
+# Data Feeder Configuration
+# -----------------------------------------------------------------------------
+train_feeder: feeder.feeder_shrec.Feeder
+test_feeder: feeder.feeder_shrec.Feeder
+
+train_feeder_args:
+  data_path: /Users/gzp/Desktop/exp/DATA/SHREC2017_data/train_data.npy
+  label_path: /Users/gzp/Desktop/exp/DATA/SHREC2017_data/train_label.pkl
+  split: train
+  bone: True             # [核心] 开启 Bone 流
+  vel: False
+  window_size: 180
+  normalization: True    # 必须开启
+
+  # [数据增强] 保持开启，为了对抗旋转，打败 V6
+  random_choose: True
+  random_move: False
+  random_shift: True
+  random_rot: True       # 开启旋转增强
+  shear_amplitude: 0.5
+  temperal_padding_ratio: 6
+  repeat: 5
+  debug: False
+  use_mmap: True
+
+test_feeder_args:
+  data_path: /Users/gzp/Desktop/exp/DATA/SHREC2017_data/val_data.npy
+  label_path: /Users/gzp/Desktop/exp/DATA/SHREC2017_data/val_label.pkl
+  split: test
+  bone: True
+  vel: False
+  window_size: 180
+  normalization: True
+  debug: False
+  use_mmap: True
+
+# -----------------------------------------------------------------------------
+# Model Configuration (v8.4 Architecture)
+# -----------------------------------------------------------------------------
+model: net.dsa_hgn.Model
+model_args:
+  in_channels: 3
+  num_class: 14
+  num_point: 22
+  num_person: 1
+
+  graph: graph.shrec.Graph
+  graph_args:
+    labeling_mode: 'spatial'
+
+  base_channels: 64
+  num_stages: 10
+  adaptive: True
+  num_hyperedges: 16
+  use_virtual_conn: True
+
+  # [保持 v8 优势]
+  use_physical: True     # 物理先验（抗噪）
+  ratio: 2               # 瓶颈架构（泛化）
+
+  # [正则化] SGD 对 DropGraph 没那么敏感，0.2 是个安全值
+  drop_prob: 0.2
+  drop_out: 0.0
+
+# -----------------------------------------------------------------------------
+# Optimization Parameters (Back to SGD)
+# -----------------------------------------------------------------------------
+phase: train
+device: [0]
+batch_size: 32
+test_batch_size: 32
+num_worker: 4
+use_gpu: True
+
+# [重点修改] 换回 SGD
+optimizer: SGD
+base_lr: 0.1            # SGD 标准学习率 (Muon 是 0.05)
+weight_decay: 0.0005    # SGD 标准衰减 (恢复默认值)
+nesterov: True
+
+# [重点修改] 延长训练周期
+# SGD 收敛慢，需要更多时间来消化数据增强
+num_epoch: 120
+step: [60, 90, 110]     # 经典 SGD 衰减策略
+warm_up_epoch: 5
+
+loss: torch.nn.CrossEntropyLoss
+
+# -----------------------------------------------------------------------------
+# Logging
+# -----------------------------------------------------------------------------
+teacher_weights: null
+lambda_kd: 0.0
+
+save_log: True
+print_log: True
+pavi_log: False
+log_interval: 100
+save_interval: 1
+eval_interval: 1
+save_result: True
+show_topk: [1, 5]
+start_epoch: 0
+debug: False
+stream: bone

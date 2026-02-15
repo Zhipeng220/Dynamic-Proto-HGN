@@ -1,0 +1,122 @@
+# =============================================================================
+# Bone Stream v8.4 Configuration: The Challenger
+# Strategy:
+#   1. Aggressive Augmentation (Random Rot enabled!) to beat V6.
+#   2. Physical Prior enabled to handle noise.
+#   3. DropGraph & Weight Decay increased to prevent overfitting.
+# =============================================================================
+
+work_dir: ./work_dir/SHREC/bone_muon_v4_aug
+
+# -----------------------------------------------------------------------------
+# Data Feeder Configuration
+# -----------------------------------------------------------------------------
+train_feeder: feeder.feeder_shrec.Feeder
+test_feeder: feeder.feeder_shrec.Feeder
+
+train_feeder_args:
+  data_path: /Users/gzp/Desktop/exp/DATA/SHREC2017_data/train_data.npy
+  label_path: /Users/gzp/Desktop/exp/DATA/SHREC2017_data/train_label.pkl
+  split: train
+  bone: True             # [核心] 开启 Bone 流
+  vel: False
+  window_size: 180
+  normalization: True    # 必须开启，稳定 Bone 向量分布
+
+  # [核心差异点: 开启强力数据增强]
+  random_choose: True    # 随机帧采样
+  random_move: False     # Move 对 Bone 影响不大，保持关闭
+  random_shift: True     # 平移增强
+  random_rot: True       # [关键] 必须开启！这是打败 V6 的核心，对抗方向敏感性
+  shear_amplitude: 0.5
+  temperal_padding_ratio: 6
+  repeat: 5
+  debug: False
+  use_mmap: True
+
+test_feeder_args:
+  data_path: /Users/gzp/Desktop/exp/DATA/SHREC2017_data/val_data.npy
+  label_path: /Users/gzp/Desktop/exp/DATA/SHREC2017_data/val_label.pkl
+  split: test
+  bone: True
+  vel: False
+  window_size: 180
+  normalization: True    # 测试集保持一致
+  debug: False
+  use_mmap: True
+
+# -----------------------------------------------------------------------------
+# Model Configuration
+# -----------------------------------------------------------------------------
+model: net.dsa_hgn.Model
+model_args:
+  in_channels: 3
+  num_class: 14
+  num_point: 22
+  num_person: 1
+
+  # Graph Settings
+  graph: graph.shrec.Graph
+  graph_args:
+    labeling_mode: 'spatial'
+
+  # Backbone Settings
+  base_channels: 64
+  num_stages: 10
+  adaptive: True
+  num_hyperedges: 16
+  use_virtual_conn: True
+
+  # [核心修改 1: 物理先验]
+  use_physical: True     # [开启] 利用骨骼拓扑结构抗噪，弥补数据增强带来的不稳定性
+
+  # [核心修改 2: 架构容量]
+  ratio: 2               # [保持] 继续使用 Bottleneck 架构，强制学习抽象特征
+
+  # [核心修改 3: 动态拓扑]
+  # 注意：请确保 net/dsa_hgn.py 代码能通过 kwargs 接收此参数，或手动修改代码默认值为 0.2
+  drop_prob: 0.2         # [重启] 配合数据增强，开启 DropGraph 防止过拟合
+
+  drop_out: 0.0          # 传统的 Dropout 保持关闭，依靠 DropGraph
+
+# -----------------------------------------------------------------------------
+# Optimization Parameters
+# -----------------------------------------------------------------------------
+phase: train
+device: [0]
+batch_size: 32
+test_batch_size: 32
+num_worker: 4
+use_gpu: True
+
+# Optimizer: Muon (Deep Momentum)
+optimizer: Muon
+base_lr: 0.05           # 保持激进的学习率
+weight_decay: 0.001     # [加大] 从 0.0005 增至 0.001，因为数据增强引入了噪声，需要更强正则
+nesterov: True
+
+# Schedule
+# [延长] 因为开启了数据增强，模型需要更多 Epoch 来遍历数据变化
+num_epoch: 100
+step: [45, 70, 90]
+warm_up_epoch: 5
+
+loss: torch.nn.CrossEntropyLoss
+
+# -----------------------------------------------------------------------------
+# Knowledge Distillation & Logging
+# -----------------------------------------------------------------------------
+teacher_weights: null   # 先跑纯 Bone 流，不依赖老师
+lambda_kd: 0.0
+
+save_log: True
+print_log: True
+pavi_log: False
+log_interval: 100
+save_interval: 1
+eval_interval: 1
+save_result: True
+show_topk: [1, 5]
+start_epoch: 0
+debug: False
+stream: bone
